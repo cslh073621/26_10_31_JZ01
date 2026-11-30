@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, 'PROJECT/main.c'), 'ascii').replace(/\r\n/g, '\n');
 const clean = source.replace(/\/\*[\s\S]*?\*\//g, '');
-const signatures = ['void KEY_CHECK(void)', 'void Key_Clear(void)', 'void KEY_deal(void)',
+const signatures = ['void time_flag_deal(void)', 'void KEY_CHECK(void)', 'void Key_Clear(void)', 'void KEY_deal(void)',
     'void mode_change_show(void)', 'void mode_change(void)', 'void show_mode_deal(void)', 'void smg_close(void)',
     'void smg_188_scan(void)', 'void pwm_init(void)', 'void file_sleep_mode(void)', 'u8 Get_Fin_Val(u16 temp_val)', 'void AD_fan_deal(void)'];
 const macros = new Map([...clean.matchAll(/^#define\s+(\w+)\s+(.+)$/gm)].map(m => [m[1], m[2].trim()]));
@@ -244,6 +244,19 @@ for(const name of ['fan_mode','insert_flag','low_cnt','wake_guard_cnt','T3PWM3EN
 c.FAN_ON=1;assert.equal(maySleep(c),false);c.FAN_ON=0;
 c.T4C0=0x82;assert.equal(maySleep(c),false);c.T4C0=0;
 assert.equal(maySleep(c),true);
+// Replay actual percentage timer logic at the established 10ms calls.
+c=fresh();
+const elapsed={charge_active_138s_flag:[],discharge_54s_flag:[],charge_full_25s_flag:[],low_discharge_5s_flag:[]};
+for(let tick=1;tick<=27600;tick++){
+    c.time_1ms_flag=1;c.time_10ms_cnt=10;c.time_flag_deal();
+    for(const name of Object.keys(elapsed)) if(c[name]){elapsed[name].push(tick);c[name]=0;}
+}
+for(const [name,period] of Object.entries({charge_active_138s_flag:13800,discharge_54s_flag:5400,charge_full_25s_flag:2500,low_discharge_5s_flag:500})){
+    assert.deepEqual(elapsed[name],Array.from({length:Math.floor(27600/period)},(_,i)=>(i+1)*period),name);
+}
+assert(source.includes('u16 charge_active_138s_cnt;'),'138s needs 276 half-second counts');
+assert.equal(138*100,3*3600+50*60);assert.equal(54*100,90*60);
+console.log('PASS: actual timer replay: normal charge 138s, discharge 54s; special full 25s / low 5s unchanged.');
 console.log('PASS: simplified actual sleep predicate; power held blocks; +/- events/click bookkeeping ignored; operating/charging/output gates retained.');
 console.log('PASS: motor T4 25kHz nominal period, all 100 linear duties, enable sequence, stop/fault/sleep command removal.');
 console.log(`PASS: actual C-body logic replay; power long/double/bounce; +/- repeat and bounds; ${patterns} battery flow/static frames; 200 gear/icon states; six-slot GPIO isolation; mature start/stop and protection.`);

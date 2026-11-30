@@ -89,9 +89,9 @@ bit time_10ms_flag;
 bit time_100ms_flag;
 bit time_500ms_flag;
 bit low_discharge_5s_flag;
-bit discharge_20s_flag;
+bit discharge_54s_flag;
 bit charge_full_25s_flag;
-bit charge_active_90s_flag;
+bit charge_active_138s_flag;
 bit fan_error_flag;
 bit adc_high_rate_flag;
 bit YOUWU_COOL;
@@ -124,9 +124,9 @@ u8 time_10ms_cnt;
 u8 time_100ms_cnt;
 u8 time_500ms_cnt;
 u8 low_discharge_5s_cnt;
-u8 discharge_20s_cnt;
+u8 discharge_54s_cnt;
 u8 charge_full_25s_cnt;
-u8 charge_active_90s_cnt;
+u16 charge_active_138s_cnt;
 u16 ADCDATA_SUM;
 u16 ADC_GROUP_SUM;
 u16 ADC_BAT_VALUE;
@@ -479,29 +479,29 @@ void time_flag_deal(void)
         time_500ms_cnt = 0;
         time_500ms_flag = 1;
         low_discharge_5s_cnt++;
-        discharge_20s_cnt++;
+        discharge_54s_cnt++;
         charge_full_25s_cnt++;
-        charge_active_90s_cnt++;
+        charge_active_138s_cnt++;
     }
     if(low_discharge_5s_cnt > 9)
     {
         low_discharge_5s_cnt = 0;
         low_discharge_5s_flag = 1;
     }
-    if(discharge_20s_cnt > 39)
+    if(discharge_54s_cnt > 107)
     {
-        discharge_20s_cnt = 0;
-        discharge_20s_flag = 1;
+        discharge_54s_cnt = 0;
+        discharge_54s_flag = 1;
     }
     if(charge_full_25s_cnt > 49)
     {
         charge_full_25s_cnt = 0;
         charge_full_25s_flag = 1;
     }
-    if(charge_active_90s_cnt > 179)
+    if(charge_active_138s_cnt > 275)
     {
-        charge_active_90s_cnt = 0;
-        charge_active_90s_flag = 1;
+        charge_active_138s_cnt = 0;
+        charge_active_138s_flag = 1;
     }
 }
 
@@ -1006,20 +1006,20 @@ void clean_other_time(u8 type)
 {
     if(battery_time_type != type)
     {
-        charge_active_90s_flag = 0;
-        charge_active_90s_cnt = 0;
+        charge_active_138s_flag = 0;
+        charge_active_138s_cnt = 0;
         charge_full_25s_flag = 0;
         charge_full_25s_cnt = 0;
-        discharge_20s_flag = 0;
-        discharge_20s_cnt = 0;
+        discharge_54s_flag = 0;
+        discharge_54s_cnt = 0;
         low_discharge_5s_flag = 0;
         low_discharge_5s_cnt = 0;
         battery_time_type = type;
     }
     if(type != 0)
     {
-        charge_active_90s_flag = 0;
-        charge_active_90s_cnt = 0;
+        charge_active_138s_flag = 0;
+        charge_active_138s_cnt = 0;
     }
     if(type != 1)
     {
@@ -1028,8 +1028,8 @@ void clean_other_time(u8 type)
     }
     if(type != 2)
     {
-        discharge_20s_flag = 0;
-        discharge_20s_cnt = 0;
+        discharge_54s_flag = 0;
+        discharge_54s_cnt = 0;
     }
     if(type != 3)
     {
@@ -1125,9 +1125,9 @@ u8 v_bat_deal(void)
         else if(charge_on_flag)
         {
             clean_other_time(0);
-            if(charge_active_90s_flag)
+            if(charge_active_138s_flag)
             {
-                charge_active_90s_flag = 0;
+                charge_active_138s_flag = 0;
                 if(charge_num <= p_temp && charge_num < 99)
                 {
                     charge_num++;
@@ -1149,9 +1149,9 @@ u8 v_bat_deal(void)
         else
         {
             clean_other_time(2);
-            if(discharge_20s_flag)
+            if(discharge_54s_flag)
             {
-                discharge_20s_flag = 0;
+                discharge_54s_flag = 0;
                 if(charge_num) { charge_num--; }
             }
         }
