@@ -190,3 +190,10 @@ case6不再重复写S1-S5为1或逐个恢复正极输出。所有六槽先共用
 - 正常充电138秒/1%（3h50min）、充满加速25秒/1%、低压加速5秒/1%均保持不变；沿用用户已确认HS16P2811 16MHz/4T，不改定时器/ISR/GPIO/PWM/显示/睡眠逻辑。
 - 源文件二进制读写、行数保持1377行、标准CRLF无CRCRLF；构建前工作区原有修改的JZ01.ccs已备份至C:/Users/zb006/AppData/Local/Temp/jz01_prebuild_npj0foco/JZ01.ccs（SHA256=04c6feaf5660cb566ce6f330336996ed818a9575238b2a1febf4aa296d495abb），未跟踪文件保持不动。
 - 验证结果：原生编译0E0W，ROM 2043/2048 words（余5），RAM 70/128 bytes；verify.py及verify_ui.cjs（含276秒实际C计时回放：充电138s/放电42s/充满25s/低压5s）全部通过。HEX SHA256=7ce66874e57defa197ea81c4b038299296902f2ebc30284ed1de160518683418，CCS SHA256=6f46caaee7dac8a83ecd7d171aec5b1dcf9e5bfef43ae0a33b740d5eab2c5d86。尚未实板验证时长。Commit：见包含本记录的提交。
+
+## 2026-12-02：调整正常充电百分比追赶限制为4h20min
+- 用户要求将JZ01充电0→100总体限制时间调整为4小时20分钟（260分钟=15600秒），折合正常充电追赶间隔156秒/1%。
+- 仅修改正常充电追赶计时：time_flag_deal内500ms计数门槛由275改为311（第312次即156秒置位），charge_active_138s_flag/charge_active_138s_cnt同步更名为charge_active_156s_flag/charge_active_156s_cnt（沿用u16计数，312不溢出），并保持clean_other_time与v_bat_deal原有清零、ADC/p_temp门控及99%上限逻辑。
+- 正常放电42秒/1%（1h10min）、充满加速25秒/1%、低压加速5秒/1%均保持不变；沿用已确认HS16P2811 16MHz/4T，不改定时器/ISR/GPIO/PWM/显示/睡眠逻辑。
+- 源文件二进制读写、行数保持1377行、标准CRLF无CRCRLF；构建前工作区JZ01.ccs与HEAD一致，未跟踪文件保持不动。
+- 验证结果：原生编译0E0W，ROM 2043/2048 words（余5），RAM 70/128 bytes；verify.py及verify_ui.cjs（含312秒实际C计时回放：充电156s/放电42s/充满25s/低压5s）全部通过。HEX SHA256=c65550f22c3708c57f3530a3e5b6d0eec6c52ebb956be28728e579e70b12af21，CCS SHA256=cdc89800f7599368d2b46fbde378a5f500912140b0b1513e6e032d3f34b17a76。尚未实板验证时长。Commit：见包含本记录的提交。

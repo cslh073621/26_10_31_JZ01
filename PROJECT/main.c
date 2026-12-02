@@ -91,7 +91,7 @@ bit time_500ms_flag;
 bit low_discharge_5s_flag;
 bit discharge_42s_flag;
 bit charge_full_25s_flag;
-bit charge_active_138s_flag;
+bit charge_active_156s_flag;
 bit fan_error_flag;
 bit adc_high_rate_flag;
 bit YOUWU_COOL;
@@ -126,7 +126,7 @@ u8 time_500ms_cnt;
 u8 low_discharge_5s_cnt;
 u8 discharge_42s_cnt;
 u8 charge_full_25s_cnt;
-u16 charge_active_138s_cnt;
+u16 charge_active_156s_cnt;
 u16 ADCDATA_SUM;
 u16 ADC_GROUP_SUM;
 u16 ADC_BAT_VALUE;
@@ -481,7 +481,7 @@ void time_flag_deal(void)
         low_discharge_5s_cnt++;
         discharge_42s_cnt++;
         charge_full_25s_cnt++;
-        charge_active_138s_cnt++;
+        charge_active_156s_cnt++;
     }
     if(low_discharge_5s_cnt > 9)
     {
@@ -498,10 +498,10 @@ void time_flag_deal(void)
         charge_full_25s_cnt = 0;
         charge_full_25s_flag = 1;
     }
-    if(charge_active_138s_cnt > 275)
+    if(charge_active_156s_cnt > 311)
     {
-        charge_active_138s_cnt = 0;
-        charge_active_138s_flag = 1;
+        charge_active_156s_cnt = 0;
+        charge_active_156s_flag = 1;
     }
 }
 
@@ -1006,8 +1006,8 @@ void clean_other_time(u8 type)
 {
     if(battery_time_type != type)
     {
-        charge_active_138s_flag = 0;
-        charge_active_138s_cnt = 0;
+        charge_active_156s_flag = 0;
+        charge_active_156s_cnt = 0;
         charge_full_25s_flag = 0;
         charge_full_25s_cnt = 0;
         discharge_42s_flag = 0;
@@ -1018,8 +1018,8 @@ void clean_other_time(u8 type)
     }
     if(type != 0)
     {
-        charge_active_138s_flag = 0;
-        charge_active_138s_cnt = 0;
+        charge_active_156s_flag = 0;
+        charge_active_156s_cnt = 0;
     }
     if(type != 1)
     {
@@ -1125,9 +1125,9 @@ u8 v_bat_deal(void)
         else if(charge_on_flag)
         {
             clean_other_time(0);
-            if(charge_active_138s_flag)
+            if(charge_active_156s_flag)
             {
-                charge_active_138s_flag = 0;
+                charge_active_156s_flag = 0;
                 if(charge_num <= p_temp && charge_num < 99)
                 {
                     charge_num++;
