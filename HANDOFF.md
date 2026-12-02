@@ -204,3 +204,13 @@ case6不再重复写S1-S5为1或逐个恢复正极输出。所有六槽先共用
 - 正常充电156秒/1%（4h20min）、充满加速25秒/1%、低压加速5秒/1%均保持不变；沿用已确认HS16P2811 16MHz/4T，不改定时器/ISR/GPIO/PWM/显示/睡眠逻辑。
 - 源文件二进制读写、行数保持1377行、标准CRLF无CRCRLF；构建前工作区JZ01.ccs与HEAD一致，未跟踪文件保持不动。
 - 验证结果：原生编译0E0W，ROM 2043/2048 words（余5），RAM 70/128 bytes；verify.py及verify_ui.cjs（含312秒实际C计时回放：充电156s/放电48s/充满25s/低压5s）全部通过。HEX SHA256=8b16a6a4492ac1ea2d8431385ce46e670f8021b00ffd15a01effadd083e5c1b1，CCS SHA256=22908b1cc429805797ddaf32e90acbc10b7b4add34de36decd9ffcaef21cb568。尚未实板验证时长。Commit：见包含本记录的提交。
+
+## 2026-12-02：实施量产审查第一批修复（项1/2/3/6）
+- 经独立量产审查并获用户“同意”批准对比表后，实施第一批4项修复（其余4/5/7/8/9项保持不动）：
+  1. **AD按键防串档**：新增`ad_key_last`（`ADC_Init`清0），`main()`仅在连续两帧`AD_KEY_VALUE`译出同一键码时更新`KEY1/2/3`，过滤单帧过渡均值（如1706/2730）导致的幽灵加减档，保持原10ms `KEY_CHECK`长按/连发/双击手感。
+  2. **0%低电长按提示**：`show_mode_deal()`新增`!insert_flag && !fan_mode && low_cnt`分支，按`(low_cnt & 1) ? 0 : 0x10`驱动S5最低格500ms闪烁4次（约4秒），解决0%长按全黑问题。
+  3. **睡前物理脚复核与GIE=0防竞态**：`file_sleep_mode()`保持`GIE=0`（`PAIE=1`、`WUACON=0x70`按手册V2.02 p.59可唤醒并顺序执行），清`PAIF`后复核`if(CHRG && STDBY && AD_KEY)`再执行`SLEEP`，堵死已按住进睡眠及末指令边沿被ISR吞掉的盲区。
+  4. **1–100档压降补偿阈值减半**：`v_bat_deal()`分档门槛由`<40/<80/<120/<160`改为`<20/<40/<60/<80`，激活原有571/680两档高档补偿。
+- **等价ROM回收**：去除`file_sleep_mode()`中与醒后`Init_System()->ADC_Init()`重复的23项RAM清零及`Init_System()`中8行重复清零，复用`Key_Clear()`，化简`clean_other_time()`重复清零及`ADC_Sample()`公共`ADR=0x40`写入、`AD_fan_deal()`重复`PWM_DATA_NOW=0`，行为完全等价。
+- 源文件二进制读写、纯ASCII、标准CRLF无CRCRLF（1350行）；`verify_ui.cjs`新增混合帧1706/2730防串档、0% 8帧S5闪烁、物理脚拉低中止睡眠与`GIE=0`检查、1–100档5段补偿回归。
+- 验证结果：原生编译0E0W，ROM 2042/2048 words（余6，较前减少1 word），RAM 73/128 bytes；`verify.py`与`verify_ui.cjs`全部通过。HEX SHA256=0913e54b3535e7f06b1966466a3af57fdfc44f5eb31a4c7ba241e5fdc939910a，CCS SHA256=ca44f43203f96162bbda096c5a04fc6296d04c54e16c81d5dba8f55170960e54。实板按键手感、休眠唤醒与待机电流待板测签核。Commit：见包含本记录的提交。

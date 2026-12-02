@@ -154,6 +154,7 @@ u8 wake_guard_cnt;
 u8 key1_delay;
 u8 key2_delay;
 u8 key3_delay;
+u8 ad_key_last;
 u8 battery_time_type;
 
 const u8 app_smg[11] = {
@@ -269,6 +270,7 @@ void ADC_Init(void)
     ad_fan_ready_flag = 0;
     AD_KEY_VALUE = 0;
     ad_key_ready_flag = 0;
+    ad_key_last = 0;
     too_big_cnt = 0;
     adc_timeout_cnt = 0;
     PWM_DR = 0;
@@ -328,14 +330,6 @@ void Init_System(void)
     ADC_Init();
     timer1_init();
     pwm_init();
-    T3PWM3EN = 0;
-    T3D3L = 0;
-    T3D3H = 0;
-    T3REN = 0;
-    PWM_FAN = 0;
-    MOTOR_PWM = 0;
-    FAN_ON = 0;
-    COOL_EN = 0;
     smg_close();
 }
 
@@ -349,23 +343,21 @@ u8 ADC_Sample(void)
         {
             ADM = 0x9C;
             VREFH = 0x00;
-            ADR = 0x40;
             ad_channel = 0;
         }
         else if(ad_channel == 0)
         {
             ADM = 0x95;
             VREFH = 0x00;
-            ADR = 0x40;
             ad_channel = 1;
         }
-        else if(ad_channel == 1)
+        else
         {
             ADM = 0x9D;
             VREFH = 0x03;
-            ADR = 0x40;
             ad_channel = 2;
         }
+        ADR = 0x40;
     }
     ADM |= 0x40;
     wait_cnt = 50;
@@ -599,6 +591,12 @@ void show_mode_deal(void)
         charge_led_base = 0;
         charge_led_flow &= 0x10;
         d3 = charge_led_flow;
+    }
+    else if(!insert_flag && !fan_mode && low_cnt)
+    {
+        charge_led_base = 0;
+        charge_led_flow = 0;
+        d3 = (low_cnt & 1) ? 0 : 0x10;
     }
     else
     {
@@ -878,16 +876,15 @@ void AD_fan_deal(void)
         adc_timeout_cnt = 0;
         ad_fan_ready_flag = 0;
         PWM_DR = 0;
+        PWM_DATA_NOW = 0;
         if(T3PWM3EN || T3REN)
         {
             T3PWM3EN = 0;
             T3REN = 0;
             T3D3L = 0;
             T3D3H = 0;
-            PWM_DATA_NOW = 0;
             return;
         }
-        PWM_DATA_NOW = 0;
         FAN_ON = 0;
         return;
     }
@@ -1004,34 +1001,25 @@ void AD_fan_deal(void)
 
 void clean_other_time(u8 type)
 {
-    if(battery_time_type != type)
-    {
-        charge_active_156s_flag = 0;
-        charge_active_156s_cnt = 0;
-        charge_full_25s_flag = 0;
-        charge_full_25s_cnt = 0;
-        discharge_48s_flag = 0;
-        discharge_48s_cnt = 0;
-        low_discharge_5s_flag = 0;
-        low_discharge_5s_cnt = 0;
-        battery_time_type = type;
-    }
-    if(type != 0)
+    u8 changed;
+    changed = (battery_time_type != type);
+    battery_time_type = type;
+    if(changed || type != 0)
     {
         charge_active_156s_flag = 0;
         charge_active_156s_cnt = 0;
     }
-    if(type != 1)
+    if(changed || type != 1)
     {
         charge_full_25s_flag = 0;
         charge_full_25s_cnt = 0;
     }
-    if(type != 2)
+    if(changed || type != 2)
     {
         discharge_48s_flag = 0;
         discharge_48s_cnt = 0;
     }
-    if(type != 3)
+    if(changed || type != 3)
     {
         low_discharge_5s_flag = 0;
         low_discharge_5s_cnt = 0;
@@ -1052,10 +1040,10 @@ u8 v_bat_deal(void)
     {
         if(fan_mode)
         {
-            if(fan_mode < 40) { ADCDATA_BAT += AD_BAT_MODE_1; }
-            else if(fan_mode < 80) { ADCDATA_BAT += AD_BAT_MODE_25; }
-            else if(fan_mode < 120) { ADCDATA_BAT += AD_BAT_MODE_50; }
-            else if(fan_mode < 160) { ADCDATA_BAT += AD_BAT_MODE_75; }
+            if(fan_mode < 20) { ADCDATA_BAT += AD_BAT_MODE_1; }
+            else if(fan_mode < 40) { ADCDATA_BAT += AD_BAT_MODE_25; }
+            else if(fan_mode < 60) { ADCDATA_BAT += AD_BAT_MODE_50; }
+            else if(fan_mode < 80) { ADCDATA_BAT += AD_BAT_MODE_75; }
             else { ADCDATA_BAT += AD_BAT_MODE_100; }
         }
         if(COOL_EN) { ADCDATA_BAT += AD_BAT_MODE_COOL; }
@@ -1187,17 +1175,12 @@ void file_sleep_mode(void)
     COOL_EN = 0;
     smg_close();
     INTCON = 0;
+    Key_Clear();
     key1_down_flag = 0;
-    key1_short_flag = 0;
-    key1_long_flag = 0;
     key1_long_one_flag = 0;
     key2_down_flag = 0;
-    key2_short_flag = 0;
-    key2_long_flag = 0;
     key2_long_one_flag = 0;
     key3_down_flag = 0;
-    key3_short_flag = 0;
-    key3_long_flag = 0;
     key3_long_one_flag = 0;
     key3_delay = 0;
     key1_delay = 0;
@@ -1209,30 +1192,6 @@ void file_sleep_mode(void)
     Data[1] = 0;
     Data[2] = 0;
     Data[3] = 0;
-    ADCDATA_SUM = 0;
-    ADCDATA_COUNT = 0;
-    adc_high_rate_flag = 0;
-    ADC_GROUP_SUM = 0;
-    ad_channel = 2;
-    ADC_BAT_VALUE = 0;
-    ADC_BAT_SUM = 0;
-    ADC_BAT_COUNT = 0;
-    adc_bat_ready_flag = 0;
-    AD_FAN_VALUE = 0;
-    ad_fan_ready_flag = 0;
-    AD_KEY_VALUE = 0;
-    ad_key_ready_flag = 0;
-    too_big_cnt = 0;
-    adc_timeout_cnt = 0;
-    PWM_DR = 0;
-    PWM_CNT = 0;
-    PWM_DATA_NOW = 0;
-    t1_subtick_cnt = 0;
-    battery_time_type = 0xFF;
-    charge_led_base = 0;
-    charge_led_flow = 0;
-    key2_click_cnt = 0;
-    key2_click_time = 0;
     PORTA = 0x00;
     PORTC = 0x00;
     TRISA = 0x70;
@@ -1248,15 +1207,17 @@ void file_sleep_mode(void)
     PORTA;
     PAIF = 0;
     PAIE = 1;
-    GIE = 1;
-    WDTE = 0;
-    SLCON = 1;
-    asm("clrwdt");
-    asm("sleep");
-    asm("nop");
-    asm("clrwdt");
-    WDTE = 1;
-    SLCON = 0;
+    if(CHRG && STDBY && AD_KEY)
+    {
+        WDTE = 0;
+        SLCON = 1;
+        asm("clrwdt");
+        asm("sleep");
+        asm("nop");
+        asm("clrwdt");
+        WDTE = 1;
+        SLCON = 0;
+    }
     PAIE = 0;
     WUACON = 0;
     PORTA;
@@ -1267,6 +1228,7 @@ void file_sleep_mode(void)
 
 void main(void)
 {
+    u8 raw_key;
     Init_System();
     fan_mode = 0;
     charge_num = 0;
@@ -1332,22 +1294,33 @@ void main(void)
             if(ad_key_ready_flag)
             {
                 ad_key_ready_flag = 0;
-                KEY1 = 1;
-                KEY2 = 1;
-                KEY3 = 1;
+                raw_key = 0;
                 if(AD_KEY_VALUE >= AD_KEY1_MIN
                    && AD_KEY_VALUE <= AD_KEY1_MAX)
                 {
-                    KEY1 = 0;
+                    raw_key = 1;
                 }
                 else if(AD_KEY_VALUE <= AD_KEY2_MAX)
                 {
-                    KEY2 = 0;
+                    raw_key = 2;
                 }
                 else if(AD_KEY_VALUE >= AD_KEY3_MIN
                         && AD_KEY_VALUE <= AD_KEY3_MAX)
                 {
-                    KEY3 = 0;
+                    raw_key = 3;
+                }
+                if(raw_key == ad_key_last)
+                {
+                    KEY1 = 1;
+                    KEY2 = 1;
+                    KEY3 = 1;
+                    if(raw_key == 1) { KEY1 = 0; }
+                    else if(raw_key == 2) { KEY2 = 0; }
+                    else if(raw_key == 3) { KEY3 = 0; }
+                }
+                else
+                {
+                    ad_key_last = raw_key;
                 }
             }
             KEY_CHECK();

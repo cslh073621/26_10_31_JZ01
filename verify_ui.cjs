@@ -8,7 +8,7 @@ const source = fs.readFileSync(path.join(__dirname, 'PROJECT/main.c'), 'ascii').
 const clean = source.replace(/\/\*[\s\S]*?\*\//g, '');
 const signatures = ['void time_flag_deal(void)', 'void KEY_CHECK(void)', 'void Key_Clear(void)', 'void KEY_deal(void)',
     'void mode_change_show(void)', 'void mode_change(void)', 'void show_mode_deal(void)', 'void smg_close(void)',
-    'void smg_188_scan(void)', 'void pwm_init(void)', 'void file_sleep_mode(void)', 'u8 Get_Fin_Val(u16 temp_val)', 'void AD_fan_deal(void)'];
+    'void smg_188_scan(void)', 'void pwm_init(void)', 'void file_sleep_mode(void)', 'u8 Get_Fin_Val(u16 temp_val)', 'void AD_fan_deal(void)', 'void clean_other_time(u8 type)', 'u8 v_bat_deal(void)'];
 const macros = new Map([...clean.matchAll(/^#define\s+(\w+)\s+(.+)$/gm)].map(m => [m[1], m[2].trim()]));
 let constants = '';
 for (const [name, value] of macros) {
@@ -62,13 +62,18 @@ function fresh() {
     vm.createContext(ctx);
     vm.runInContext(constants + globals + code, ctx);
     // GPIO aliases used in production C must remain register-backed.
-    for (const [name, reg] of [['COOL_EN','PC5'],['FAN_ON','PC4'],['MOTOR_PWM','PC3'],['CHRG','PA5'],['STDBY','PA4']]) {
+    ctx.extA = {4:1, 5:1, 6:1};
+    for (const [name, reg] of [['COOL_EN','PC5'],['FAN_ON','PC4'],['MOTOR_PWM','PC3']]) {
         Object.defineProperty(ctx, name, {get() {return ctx[reg];}, set(v) {ctx[reg] = v;}});
+    }
+    for (const [name, bit] of [['STDBY',4],['CHRG',5],['AD_KEY',6]]) {
+        Object.defineProperty(ctx, name, {get() {return (registers.TRISA & (1 << bit)) ? ctx.extA[bit] : ((registers.PORTA >> bit) & 1);}, set(v) {ctx.extA[bit] = v ? 1 : 0;}});
     }
     Object.defineProperty(ctx, 'T4REN', {get() {return ctx.T4C0 >> 7 & 1;}});
     Object.defineProperty(ctx, 'T4PWMEN', {get() {return ctx.T4C0 >> 1 & 1;}});
-    ctx.Init_System = () => {};
-    ctx.asm = instruction => {if (instruction === 'sleep') {assert.equal(ctx.T4C0,0); assert.equal(ctx.MOTOR_PWM,0); assert.equal(ctx.TRISA,0x70); assert.equal(ctx.TRISC,0x0A); assert.equal(ctx.PORTA & 0x0F,0); assert.equal(ctx.PORTC & 0x05,0); assert.equal(ctx.PCHCON,0xF7); assert.equal(ctx.PCDCON,0xFF);}};
+    ctx.sleepCount = 0;
+    ctx.Init_System = () => {ctx.ad_key_last = 0; ctx.GIE = 1;};
+    ctx.asm = instruction => {if (instruction === 'sleep') {ctx.sleepCount++; assert.equal(ctx.GIE,0,'sleep with GIE=0 to prevent ISR swallowing last-edge wake'); assert.equal(ctx.PAIE,1); assert.equal(ctx.WUACON,0x70); assert.equal(ctx.T4C0,0); assert.equal(ctx.MOTOR_PWM,0); assert.equal(ctx.TRISA,0x70); assert.equal(ctx.TRISC,0x0A); assert.equal(ctx.PORTA & 0x0F,0); assert.equal(ctx.PORTC & 0x05,0); assert.equal(ctx.PCHCON,0xF7); assert.equal(ctx.PCDCON,0xFF);}};
     ctx.pwm_init();
     ctx.charge_num = 80; ctx.YOUWU_COOL = 1;
     ctx.KEY1 = ctx.KEY2 = ctx.KEY3 = 1;
@@ -138,7 +143,9 @@ c.insert_flag=1;c.show_mode_deal();
 for(const mask of [16,24,28,30,31,0]){assert.equal(c.Data[3],mask);advanceFlow(c);}
 c.insert_flag=0;c.show_mode_deal();assert.equal(c.Data[3]&15,0);
 c.fan_mode=0;c.show_mode_deal();assert.equal(c.Data[3],0);assert.equal(c.charge_led_flow,0);
-c.low_cnt=3;c.show_mode_deal();assert.equal(c.Data[3],16,'off-state low indication retained');
+c.charge_num=0;c.low_cnt=8;c.show_mode_deal();
+for(const mask of [16,0,16,0,16,0,16,0]){assert.equal(c.Data[3],mask,'0% low_cnt S5 500ms blink');advanceFlow(c);}
+assert.equal(c.low_cnt,0);assert.equal(c.Data[3],0,'0% blink ends clean');
 c.low_cnt=0;c.charge_num=0;c.fan_mode=1;c.show_mode_deal();assert.equal(c.Data[3],0);
 // User examples, range transitions, disconnect/reconnect and 100% without STDBY.
 c=fresh();c.insert_flag=1;c.charge_num=5;c.show_mode_deal();
@@ -256,6 +263,38 @@ for(const [name,period] of Object.entries({charge_active_156s_flag:15600,dischar
 }
 assert(source.includes('u16 charge_active_156s_cnt;'),'156s needs 312 half-second counts');
 assert.equal(156*100,4*3600+20*60);assert.equal(48*100,80*60);
+// Item 1: actual main() AD-key 2-frame decode rejects single-frame transition glitches (1706/2730) without breaking real clicks.
+const adKeyBlock = clean.match(/if\(ad_key_ready_flag\)\s*\{[\s\S]*?ad_key_last = raw_key;\s*\}\s*\}/)[0];
+function runAdKeyTick(ctx, adcVal) {
+    if (adcVal !== null) { ctx.AD_KEY_VALUE = adcVal; ctx.ad_key_ready_flag = 1; }
+    vm.runInContext('var raw_key; ' + adKeyBlock, ctx);
+    ctx.KEY_CHECK(); ctx.KEY_deal();
+}
+c = fresh(); c.fan_mode = 50; c.KEY1 = 1; c.KEY2 = 1; c.KEY3 = 1; c.ad_key_last = 0;
+const seq = [1706, null, null, 0, null, null, 0, null, null, 2730, null, null, 4095, null, null, 4095, null, null];
+for (const sample of seq) runAdKeyTick(c, sample);
+assert.equal(c.fan_mode, 50, 'single transition frames 1706/2730 must not ghost-step gear');
+for (const sample of [1658, null, null, 1658, null, null, 4095, null, null, 4095, null, null]) runAdKeyTick(c, sample);
+assert.equal(c.fan_mode, 51, 'real 2-frame KEY3 press still increments gear cleanly');
+// Item 3: file_sleep_mode() sleeps when PA4/PA5/PA6 idle, and aborts sleep if any wake pin is already physically low.
+c = fresh(); c.file_sleep_mode(); assert.equal(c.sleepCount, 1, 'idle sleep executes SLEEP once');
+for (const pin of ['AD_KEY', 'CHRG', 'STDBY']) {
+    c = fresh(); c[pin] = 0; c.file_sleep_mode();
+    assert.equal(c.sleepCount, 0, 'physical low on ' + pin + ' aborts SLEEP even when RAM KEY2=1');
+    assert.equal(c.wake_guard_cnt, 20); assert.equal(c.GIE, 1);
+}
+// Item 6: v_bat_deal() 5-band gear compensation thresholds (<20, <40, <60, <80, >=80).
+function calcBatPct(gear, adcVal) {
+    const k = fresh(); k.delay_cnt = 1; k.fan_mode = gear; k.COOL_EN = 0; k.ADC_BAT_VALUE = adcVal;
+    return k.v_bat_deal();
+}
+const bandP = [1, 19, 20, 39, 40, 59, 60, 79, 80, 100].map(g => calcBatPct(g, 1910));
+assert.equal(bandP[0], bandP[1]); assert(bandP[2] > bandP[1], 'gear 20 steps to band 2');
+assert.equal(bandP[2], bandP[3]); assert(bandP[4] > bandP[3], 'gear 40 steps to band 3');
+assert.equal(bandP[4], bandP[5]); assert(bandP[6] > bandP[5], 'gear 60 steps to band 4');
+assert.equal(bandP[6], bandP[7]); assert(bandP[8] > bandP[7], 'gear 80 steps to band 5');
+assert.equal(bandP[8], bandP[9]);
+console.log('PASS: items 1/2/3/6: 2-frame AD-key glitch filter, 0% low_cnt S5 4-blink, GIE=0 physical-pin sleep guard, 5-band 1..100 gear compensation.');
 console.log('PASS: actual timer replay: normal charge 156s, discharge 48s; special full 25s / low 5s unchanged.');
 console.log('PASS: simplified actual sleep predicate; power held blocks; +/- events/click bookkeeping ignored; operating/charging/output gates retained.');
 console.log('PASS: motor T4 25kHz nominal period, all 100 linear duties, enable sequence, stop/fault/sleep command removal.');
