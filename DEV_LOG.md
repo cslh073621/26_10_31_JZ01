@@ -198,3 +198,10 @@
 - 正常放电42秒/1%（1h10min）、充满加速25秒/1%、低压加速5秒/1%均保持不变；沿用已确认HS16P2811 16MHz/4T，不改定时器/ISR/GPIO/PWM/显示/睡眠逻辑。
 - 源文件二进制读写、行数保持1377行、标准CRLF无CRCRLF；构建前工作区JZ01.ccs与HEAD一致，未跟踪文件保持不动。
 - 验证结果：原生编译0E0W，ROM 2043/2048 words（余5），RAM 70/128 bytes；verify.py及verify_ui.cjs（含312秒实际C计时回放：充电156s/放电42s/充满25s/低压5s）全部通过。HEX SHA256=c65550f22c3708c57f3530a3e5b6d0eec6c52ebb956be28728e579e70b12af21，CCS SHA256=cdc89800f7599368d2b46fbde378a5f500912140b0b1513e6e032d3f34b17a76。尚未实板验证时长。Commit：见包含本记录的提交。
+
+## 2026-12-02：调整正常放电百分比追赶限制为1h20min
+- 用户要求将JZ01放电时间限制调整为1小时20分钟（80分钟=4800秒），折合正常放电追赶间隔48秒/1%。
+- 仅修改正常放电追赶计时：time_flag_deal内500ms计数门槛由83改为95（第96次即48秒置位），discharge_42s_flag/discharge_42s_cnt同步更名为discharge_48s_flag/discharge_48s_cnt（沿用u8，96不溢出），并保持clean_other_time与v_bat_deal原有清零及下降门控逻辑。
+- 正常充电156秒/1%（4h20min）、充满加速25秒/1%、低压加速5秒/1%均保持不变；沿用已确认HS16P2811 16MHz/4T，不改定时器/ISR/GPIO/PWM/显示/睡眠逻辑。
+- 源文件二进制读写、行数保持1377行、标准CRLF无CRCRLF；构建前工作区JZ01.ccs与HEAD一致，未跟踪文件保持不动。
+- 验证结果：原生编译0E0W，ROM 2043/2048 words（余5），RAM 70/128 bytes；verify.py及verify_ui.cjs（含312秒实际C计时回放：充电156s/放电48s/充满25s/低压5s）全部通过。HEX SHA256=8b16a6a4492ac1ea2d8431385ce46e670f8021b00ffd15a01effadd083e5c1b1，CCS SHA256=22908b1cc429805797ddaf32e90acbc10b7b4add34de36decd9ffcaef21cb568。尚未实板验证时长。Commit：见包含本记录的提交。

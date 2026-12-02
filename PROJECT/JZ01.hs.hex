@@ -1525,7 +1525,7 @@
 1DF7 //[05F4] 2DF7  goto 05F7h  
 01C4 //[05F5] 01C4  clrr 044h  
 29F2 //[05F6] 15F2  bsr 072h,3  
-3254 //[05F7] 3054  movia 054h  
+3260 //[05F7] 3060  movia 060h  
 0A3C //[05F8] 023C  subar 03Ch,0  
 2003 //[05F9] 1C03  btrss 003h,0  
 1DFD //[05FA] 2DFD  goto 05FDh  

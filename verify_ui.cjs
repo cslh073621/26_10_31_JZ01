@@ -246,17 +246,17 @@ c.T4C0=0x82;assert.equal(maySleep(c),false);c.T4C0=0;
 assert.equal(maySleep(c),true);
 // Replay actual percentage timer logic at the established 10ms calls.
 c=fresh();
-const elapsed={charge_active_156s_flag:[],discharge_42s_flag:[],charge_full_25s_flag:[],low_discharge_5s_flag:[]};
+const elapsed={charge_active_156s_flag:[],discharge_48s_flag:[],charge_full_25s_flag:[],low_discharge_5s_flag:[]};
 for(let tick=1;tick<=31200;tick++){
     c.time_1ms_flag=1;c.time_10ms_cnt=10;c.time_flag_deal();
     for(const name of Object.keys(elapsed)) if(c[name]){elapsed[name].push(tick);c[name]=0;}
 }
-for(const [name,period] of Object.entries({charge_active_156s_flag:15600,discharge_42s_flag:4200,charge_full_25s_flag:2500,low_discharge_5s_flag:500})){
+for(const [name,period] of Object.entries({charge_active_156s_flag:15600,discharge_48s_flag:4800,charge_full_25s_flag:2500,low_discharge_5s_flag:500})){
     assert.deepEqual(elapsed[name],Array.from({length:Math.floor(31200/period)},(_,i)=>(i+1)*period),name);
 }
 assert(source.includes('u16 charge_active_156s_cnt;'),'156s needs 312 half-second counts');
-assert.equal(156*100,4*3600+20*60);assert.equal(42*100,70*60);
-console.log('PASS: actual timer replay: normal charge 156s, discharge 42s; special full 25s / low 5s unchanged.');
+assert.equal(156*100,4*3600+20*60);assert.equal(48*100,80*60);
+console.log('PASS: actual timer replay: normal charge 156s, discharge 48s; special full 25s / low 5s unchanged.');
 console.log('PASS: simplified actual sleep predicate; power held blocks; +/- events/click bookkeeping ignored; operating/charging/output gates retained.');
 console.log('PASS: motor T4 25kHz nominal period, all 100 linear duties, enable sequence, stop/fault/sleep command removal.');
 console.log(`PASS: actual C-body logic replay; power long/double/bounce; +/- repeat and bounds; ${patterns} battery flow/static frames; 200 gear/icon states; six-slot GPIO isolation; mature start/stop and protection.`);
